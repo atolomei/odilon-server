@@ -68,8 +68,8 @@ import io.odilon.model.ServerConstant;
  * System. Odilon uses the underlying File System to store objects as encrypted
  * files, or in some configurations to break objects into chunks. It implements
  * software RAID, which depending on the configuration can be RAID 0, RAID 1,
- * Erasure Coding. Odilon uses Reed Solomon encoding for Erasure Codes.
- * it uses RAID drivers for I/O on the underlying {@code Drive}
+ * Erasure Coding. Odilon uses Reed Solomon encoding for Erasure Codes. it uses
+ * RAID drivers for I/O on the underlying {@code Drive}
  * </p>
  * </li>
  * </ul>
@@ -92,7 +92,7 @@ public class OdilonApplication {
 	static public String[] cmdArgs = null;
 
 	static final public OffsetDateTime STARTED = OffsetDateTime.now();
-	
+
 	public static void main(String[] args) {
 		SpringApplication application = new SpringApplication(OdilonApplication.class);
 		application.setBannerMode(Banner.Mode.OFF);
