@@ -16,8 +16,6 @@
  */
 package io.odilon.web.search;
 
-import java.util.List;
-
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
@@ -25,7 +23,6 @@ import org.wicketstuff.annotation.mount.MountPath;
 
 import io.odilon.log.Logger;
 import io.odilon.search.SearchQuery;
-import io.odilon.search.SearchResult;
 import io.odilon.web.page.BasePage;
 import io.wktui.error.ErrorPanel;
 import wktui.base.InvisiblePanel;
@@ -78,8 +75,7 @@ public class SearchPage extends BasePage {
 	protected void executeSearch(AjaxRequestTarget target, SearchQuery query, boolean allBuckets) {
 
 		try {
-			List<SearchResult> results = getSearchService().search(query);
-			this.container.addOrReplace(new ResultsPanel("results", query, results, allBuckets));
+			this.container.addOrReplace(new ResultsPanel("results", query, allBuckets));
 
 		} catch (Exception e) {
 			logger.error(e);

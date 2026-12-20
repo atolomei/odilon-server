@@ -19,32 +19,29 @@ package io.odilon.web.search;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.apache.wicket.ajax.AjaxRequestTarget;
-import org.apache.wicket.ajax.markup.html.navigation.paging.AjaxPagingNavigator;
 import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.panel.Panel;
 import org.apache.wicket.model.IModel;
 import org.apache.wicket.model.Model;
-import org.apache.wicket.model.PropertyModel;
 
 import io.odilon.log.Logger;
 import io.odilon.search.SearchQuery;
 import io.odilon.search.SearchResult;
 import io.odilon.search.SearchService;
 import io.odilon.web.ServiceLocator;
-import io.wktui.nav.menu.NavDropDownMenu;
-import io.wktui.struct.list.ListPanel;
 import io.wktui.struct.list.ListPanelMode;
-import io.wktui.struct.list.ListPanelToolbar;
+import io.wktui.struct.list.PagedDataSource;
+import io.wktui.struct.list.PagedListPanel;
 
 /**
  * <p>
- * Results of a search: a {@link ListPanel} with a {@link SearchResultsToolbar}
- * (sort selector on the left, page navigator and total on the right). Each
- * item displays the object name (prefixed by the bucket when searching all
- * buckets), opens the file inline in a new tab on click (presigned URL), and
- * expands to an {@link ObjectExpandedPanel} with the object metadata and
- * versions.
+ * Results of a search: a {@link PagedListPanel} backed by the
+ * {@link SearchService}. Paging is done server-side (each page is a Lucene
+ * query with offset / maxResults), so the number of results is not limited and
+ * nothing but the query is kept in the session. Each item displays the object
+ * name (prefixed by the bucket when searching all buckets), opens the file
+ * inline in a new tab on click (presigned URL), and expands to an
+ * {@link ObjectExpandedPanel} with the object metadata and versions.
  * </p>
  * 
  * @author atolomei@novamens.com (Alejandro Tolomei)
@@ -57,26 +54,21 @@ public class ResultsPanel extends Panel {
 
 	private static final int PAGE_SIZE = 25;
 
-	private final List<SearchResult> results;
-
-	/** the query that produced the results — re-executed when the order changes */
+	/** the query that produces the results (sort included) */
 	private final SearchQuery query;
 
-	/** whether the search was over all buckets (title displays bucket / objectName) */
+	/**
+	 * whether the search was over all buckets (title displays bucket / objectName)
+	 */
 	private final boolean allBuckets;
 
-	private OrderOption orderOption = OrderOption.getDefault();
-
 	private WebMarkupContainer container;
-	private ListPanel<SearchResult> panel;
+	private PagedListPanel<SearchResult> panel;
 
-	public ResultsPanel(String id, SearchQuery query, List<SearchResult> results, boolean allBuckets) {
+	public ResultsPanel(String id, SearchQuery query, boolean allBuckets) {
 		super(id);
 		this.query = query;
-		this.results = (results != null) ? new ArrayList<SearchResult>(results) : new ArrayList<SearchResult>();
 		this.allBuckets = allBuckets;
-		if (query != null)
-			this.orderOption = OrderOption.of(query.getEffectiveSort());
 		setOutputMarkupId(true);
 	}
 
@@ -88,19 +80,9 @@ public class ResultsPanel extends Panel {
 		this.container.setOutputMarkupId(true);
 		add(this.container);
 
-		this.panel = new ListPanel<SearchResult>("contents") {
+		this.panel = new PagedListPanel<SearchResult>("contents", new ResultsDataSource(this.query)) {
 
 			private static final long serialVersionUID = 1L;
-
-			@Override
-			public List<IModel<SearchResult>> getItems() {
-				return ResultsPanel.this.getList();
-			}
-
-			@Override
-			public Integer getTotalItems() {
-				return Integer.valueOf(results.size());
-			}
 
 			@Override
 			protected Panel getListItemPanel(IModel<SearchResult> model, ListPanelMode mode) {
@@ -111,76 +93,75 @@ public class ResultsPanel extends Panel {
 			protected WebMarkupContainer getListItemExpandedPanel(IModel<SearchResult> model, ListPanelMode mode) {
 				return new ObjectExpandedPanel("expanded-panel", model);
 			}
-
-			@Override
-			protected ListPanelToolbar newToolbar(AjaxPagingNavigator navigator, NavDropDownMenu<Void> settingsMenu) {
-				return new SearchResultsToolbar("toolbar", navigator, settingsMenu) {
-					private static final long serialVersionUID = 1L;
-
-					@Override
-					public Integer getTotal() {
-						return Integer.valueOf(results.size());
-					}
-
-					@Override
-					protected IModel<OrderOption> getOrderModel() {
-						return new PropertyModel<OrderOption>(ResultsPanel.this, "orderOption");
-					}
-
-					@Override
-					protected void onOrderChange(AjaxRequestTarget target) {
-						ResultsPanel.this.reload();
-						target.add(ResultsPanel.this.container);
-					}
-				};
-			}
-
-			@Override
-			public String getToolbarCss() {
-				return "w-100 border rounded bg-body-tertiary float-start pt-1 pb-1 ps-3 pe-3 mb-2";
-			}
 		};
 
 		this.panel.setBorder(false);
 		this.panel.setHasExpander(true);
-		this.panel.setSettings(false);
-		this.panel.setLiveSearch(false);
-		this.panel.setToolbarVisible(true);
 		this.panel.setPageSize(PAGE_SIZE);
 		this.panel.setListPanelMode(ListPanelMode.TITLE_TEXT);
 
 		this.container.add(this.panel);
 	}
 
-	/** items of the ListPanel (rebuilt on every render, after sorting) */
-	protected List<IModel<SearchResult>> getList() {
-		List<IModel<SearchResult>> list = new ArrayList<IModel<SearchResult>>();
-		this.results.forEach(r -> list.add(Model.of(r)));
-		return list;
-	}
-
 	/**
-	 * re-executes the query with the selected order. Sorting is done by Lucene
-	 * before the 1000-results cut, so the list is the true top-N for that order
-	 * (sorting the current 1000 in memory would miss e.g. the newest objects)
+	 * Page-oriented view of a {@link SearchQuery}. The query is copied on every
+	 * fetch so the original is never modified.
 	 */
-	private void reload() {
-		try {
-			if (this.query == null) {
-				this.results.sort(this.orderOption.comparator());
-				return;
-			}
-			this.query.sort = this.orderOption.toSearchSort();
-			List<SearchResult> list = getSearchService().search(this.query);
-			this.results.clear();
-			if (list != null)
-				this.results.addAll(list);
-		} catch (Exception e) {
-			logger.error(e);
-		}
-	}
+	private static class ResultsDataSource implements PagedDataSource<SearchResult> {
 
-	protected SearchService getSearchService() {
-		return ServiceLocator.getInstance().getBean(SearchService.class);
+		private static final long serialVersionUID = 1L;
+
+		private final SearchQuery query;
+
+		ResultsDataSource(SearchQuery query) {
+			this.query = query;
+		}
+
+		@Override
+		public List<SearchResult> fetch(long offset, long limit) {
+			try {
+				SearchQuery q = copy();
+				q.offset = (int) offset;
+				q.maxResults = (int) limit;
+				List<SearchResult> list = getSearchService().search(q);
+				return (list != null) ? list : new ArrayList<SearchResult>();
+			} catch (Exception e) {
+				logger.error(e);
+				return new ArrayList<SearchResult>();
+			}
+		}
+
+		@Override
+		public long size() {
+			try {
+				return getSearchService().count(this.query);
+			} catch (Exception e) {
+				logger.error(e);
+				return UNKNOWN_SIZE;
+			}
+		}
+
+		@Override
+		public IModel<SearchResult> model(SearchResult item) {
+			return Model.of(item);
+		}
+
+		private SearchQuery copy() {
+			SearchQuery q = new SearchQuery();
+			q.bucketName = query.bucketName;
+			q.q = query.q;
+			q.objectName = query.objectName;
+			q.fileName = query.fileName;
+			q.lastModifiedFrom = query.lastModifiedFrom;
+			q.lastModifiedTo = query.lastModifiedTo;
+			if (query.metadata != null)
+				q.metadata.putAll(query.metadata);
+			q.sort = query.sort;
+			return q;
+		}
+
+		private SearchService getSearchService() {
+			return ServiceLocator.getInstance().getBean(SearchService.class);
+		}
 	}
 }

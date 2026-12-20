@@ -19,10 +19,12 @@ package io.odilon.web.search;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.ajax.markup.html.form.AjaxButton;
+import org.apache.wicket.markup.html.form.ChoiceRenderer;
 import org.apache.wicket.markup.html.form.DropDownChoice;
 import org.apache.wicket.markup.html.form.Form;
 import org.apache.wicket.markup.html.form.TextField;
@@ -32,7 +34,6 @@ import org.apache.wicket.model.PropertyModel;
 
 import io.odilon.log.Logger;
 import io.odilon.search.SearchQuery;
-import io.odilon.search.SearchSort;
 import io.odilon.service.ObjectStorageService;
 import io.odilon.virtualFileSystem.model.ServerBucket;
 import io.odilon.web.ServiceLocator;
@@ -63,6 +64,9 @@ public abstract class SearchFormEditor extends ModelPanel<Void> {
 	/** html5 date inputs (yyyy-MM-dd) */
 	private String modifiedFrom;
 	private String modifiedTo;
+
+	/** sort order (applied by Lucene) */
+	private OrderOption orderOption = OrderOption.getDefault();
 
 	public SearchFormEditor(String id) {
 		super(id, null);
@@ -103,6 +107,9 @@ public abstract class SearchFormEditor extends ModelPanel<Void> {
 		form.add(new TextField<String>("fileName", new PropertyModel<String>(this, "fileName")));
 		form.add(newDateField("modifiedFrom", new PropertyModel<String>(this, "modifiedFrom")));
 		form.add(newDateField("modifiedTo", new PropertyModel<String>(this, "modifiedTo")));
+
+		form.add(new DropDownChoice<OrderOption>("order", new PropertyModel<OrderOption>(this, "orderOption"), Arrays.asList(OrderOption.values()), new ChoiceRenderer<OrderOption>("label"))
+				.setNullValid(false));
 
 		form.add(new AjaxButton("search", form) {
 			private static final long serialVersionUID = 1L;
@@ -161,9 +168,8 @@ public abstract class SearchFormEditor extends ModelPanel<Void> {
 			logger.error(e, "invalid date -> " + modifiedTo);
 		}
 
-		/** the 1000 newest (sorted by Lucene before the cut) */
-		query.sort = SearchSort.DATE_DESC;
-		query.maxResults = 1000;
+		/** sorted by Lucene; paging (offset / maxResults) is set by the results panel */
+		query.sort = (orderOption != null ? orderOption : OrderOption.getDefault()).toSearchSort();
 		query.offset = 0;
 
 		return query;
