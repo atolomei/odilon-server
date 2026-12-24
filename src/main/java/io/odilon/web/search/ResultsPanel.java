@@ -95,7 +95,7 @@ public class ResultsPanel extends Panel {
 			}
 		};
 
-		this.panel.setBorder(false);
+		this.panel.setBorder(true);
 		this.panel.setHasExpander(true);
 		this.panel.setPageSize(PAGE_SIZE);
 		this.panel.setListPanelMode(ListPanelMode.TITLE_TEXT);
